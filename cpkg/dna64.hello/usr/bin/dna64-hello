@@ -1,0 +1,3 @@
+#!/bin/sh
+. /etc/dna64-hello.conf
+echo "$GREETING from $(cat /etc/console/type 2>/dev/null || echo 'an unknown console')"

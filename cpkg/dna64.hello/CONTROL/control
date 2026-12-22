@@ -1,0 +1,12 @@
+Package: dna64.hello
+Version: 1.0.0
+Architecture: all
+Maintainer: DNA64 <4770097+DNA64@users.noreply.github.com>
+Description: Prints a greeting
+ A tiny shell tool for trying ipk-installer. Its greeting is a
+ config file you can edit; upgrades keep your edit.
+Section: tools
+License: MIT
+Console: all
+Display-Name: Hello
+Creator: DNA64
