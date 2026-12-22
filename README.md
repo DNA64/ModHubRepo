@@ -29,9 +29,62 @@ packages/My_Mod.hmod         the package, packed by Mod Hub Studio
 packages/My_Mod.hmod.json    { "version": "1.0.0", "maintainers": ["your-github-login"] }
 ```
 
-## Rules the checks enforce
+## Submit a .cpkg package (for cpkg-installer)
 
-- Only files in `packages/` may change (admins excepted).
+A `.cpkg` (CommunityPKG) is an opkg package for classic consoles.
+`.cpkg` packages are submitted as their folder, not as a built `.cpkg`. After the
+merge, this repository builds the `.cpkg` and publishes it as a release.
+
+1. Make the package folder with cpkg-installer (`convert` for an `.hmod`), build
+   it, and test it on a console. The folder is `packages\<Package>`.
+2. In a pull request, add the folder as `cpkg/<Package>/`, and next to it
+   `cpkg/<Package>.json` with who maintains it:
+
+```
+cpkg/yourname.my-mod/CONTROL/control
+cpkg/yourname.my-mod/CONTROL/...
+cpkg/yourname.my-mod/usr/...
+cpkg/yourname.my-mod.json       { "maintainers": [{ "login": "your-github-login" }] }
+```
+
+On GitHub's website: **Add file → Upload files**, then drag in a folder named
+`cpkg` that holds the two. The website takes up to 100 files at a time and 25 MB
+per file.
+
+To update a package, raise `Version` in `CONTROL/control` and submit the changed
+files. If you only repackaged someone else's release, add a revision instead:
+`2.1.1-r1`.
+
+To use the published packages:
+
+    node dist\cpkg-installer.cjs source add modhub https://dna64.github.io/ModHubRepo/cpkg/
+
+### What the .cpkg checks enforce
+
+- The folder builds, and its name is the `Package` in `CONTROL/control`: an ID
+  like `yourname.my-mod`, under the same namespace rules as `.hmod` packages.
+- New files mean a higher `Version`. Versions use letters, digits, dots and
+  hyphens only, because they become part of a git tag.
+- Only listed maintainers (or an admin) can update a package or ask to remove it.
+- No files where a console would lose or clash with them: RAM disks, the menu's
+  own files, saves, opkg's database.
+- No links in the folder; list them in `CONTROL/symlinks`. `CONTROL/modes`
+  (executables) and `CONTROL/dirs` (empty folders) keep what git and Windows
+  drop. `convert` writes all three.
+
+The report also lists what each package runs as root, for whoever reviews it.
+
+### Releases
+
+Each version becomes one release, tagged `<Package>_<Version>`, with the `.cpkg`
+and a small `.json` that holds its index entry. **Don't edit or delete the files
+of a release**: the index and people's installed copies depend on them. A
+released version is never rebuilt. To change something, raise the version.
+Removing a package's folder takes it out of the index; its releases stay.
+
+## Rules the .hmod and .clvg checks enforce
+
+- Only files in `packages/` and `cpkg/` may change (admins excepted).
 - Each package is a plain tar.gz `.hmod` or `.clvg`, named the way Hakchi2 CE
   names it, with no errors from Mod Hub Studio's checks.
 - Mods carry a `Version` in their readme, matching the `.json` file.
@@ -50,8 +103,15 @@ packages/My_Mod.hmod.json    { "version": "1.0.0", "maintainers": ["your-github-
    branch, then set Settings → Pages to "Deploy from a branch", `gh-pages`,
    `/ (root)`.
 4. In Settings → Branches, protect `main`: require a pull request, one
-   approval, review from code owners, and the **Check packages** status.
+   approval, review from code owners, and the **check** status.
 
-The checks run code from `PUBLISHER_REPO` at `PUBLISHER_REF` (set at the top
+**Never merge a pull request from someone else that changes `.github/`** without
+reading every line. A pull request is checked by its own copy of `check.yml`, so
+one that edits it can make its own check pass.
+
+`.github/cpkg/cpkg-ci.cjs` is built from cpkg-installer's source (`src/ci.js`,
+version 0.35.0). Replace the whole file to update it; don't edit it.
+
+The `.hmod` and `.clvg` checks run code from `PUBLISHER_REPO` at `PUBLISHER_REF` (set at the top
 of both workflows). Pin a tag there so a change to the publisher can't change
 your rules unexpectedly.
