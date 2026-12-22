@@ -8,3 +8,6 @@
 *.zip binary
 *.png binary
 *.jpg binary
+
+# Package folders are built exactly as they were submitted.
+cpkg/** -text

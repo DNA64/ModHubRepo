@@ -1,13 +1,18 @@
 name: Check packages
 
-# Runs Mod Hub Studio's rules on every pull request: the same hakchi
-# install checks the tool shows, plus version and maintainer rules.
+# Checks every pull request: .hmod and .clvg packages with Mod Hub Studio's
+# rules, .cpkg packages with ci/cpkg-ci.cjs (made from cpkg-installer).
 #
-# pull_request_target runs this file as it is on the default branch, never a
-# copy edited inside the pull request, so a pull request can't change or skip
-# its own check. The pull request's files are only read as data, never run.
+# This used to run on pull_request_target, which GitHub blocks in public
+# repositories since December 2, 2026. pull_request needs no settings and gives
+# the run a read-only token and no secrets. The difference: a pull request that
+# edits this file is checked by its own edited copy. So never merge one from
+# someone else that changes .github/ or ci/, however green its check is.
+#
+# The rules, the admin list and the checking tool come from the target branch.
+# The pull request's files are only read as data, never run.
 on:
-  pull_request_target:
+  pull_request:
 
 permissions:
   contents: read
@@ -22,38 +27,56 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
+      # The pull request merged into the target branch, and the target branch
+      # itself, so packages merged since it was opened don't look removed.
       - name: Check out the pull request
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
-          repository: ${{ github.event.pull_request.head.repo.full_name }}
-          ref: ${{ github.event.pull_request.head.sha }}
           path: head
+          fetch-depth: 2
           persist-credentials: false
 
       - name: Check out the target branch
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.base.sha }}
-          path: base
-          persist-credentials: false
+        run: git -C head worktree add --detach ../base HEAD^1
 
       - name: Check out the publisher
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ${{ env.PUBLISHER_REPO }}
           ref: ${{ env.PUBLISHER_REF }}
           path: publisher
           persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Install the publisher
         working-directory: publisher
         run: npm ci --omit=dev
 
-      - name: Check the packages
+      - name: Check the .cpkg packages
+        env:
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          AUTHOR_ID: ${{ github.event.pull_request.user.id }}
+        run: |
+          if [ ! -f base/ci/cpkg-ci.cjs ]; then
+            echo "The target branch has no .cpkg support yet, so .cpkg packages aren't checked."
+            exit 0
+          fi
+          node base/ci/cpkg-ci.cjs check --base base --head head --rules publisher/src/central.js --author "$AUTHOR" --author-id "$AUTHOR_ID" --summary "$GITHUB_STEP_SUMMARY"
+
+      # Mod Hub Studio's check doesn't know the cpkg folder, so it's taken out of
+      # both checkouts here. Namespaces used by .cpkg packages are passed along.
+      - name: Hand over to the .hmod check
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -f base/ci/cpkg-ci.cjs ]; then
+            node base/ci/cpkg-ci.cjs split --base base --head head --rules publisher/src/central.js
+          fi
+
+      - name: Check the .hmod and .clvg packages
+        if: ${{ !cancelled() }}
         env:
           AUTHOR: ${{ github.event.pull_request.user.login }}
           AUTHOR_ID: ${{ github.event.pull_request.user.id }}

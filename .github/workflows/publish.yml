@@ -4,7 +4,12 @@ name: Publish site
 # branch whenever main changes. Set Settings → Pages to "Deploy from a
 # branch", gh-pages, / (root).
 #
-# The last step fetches the .repo files back from the live site, the way
+# .cpkg packages: each new version in cpkg/ is built once and published as a GitHub
+# release tagged <Package>_<Version>. The site only holds their index
+# (cpkg/Packages.gz), which points at the release files. A released version is
+# never rebuilt or replaced.
+#
+# "Check the live site" fetches the files back from the live site, the way
 # Hakchi2 CE does, and fails the run if they're missing or out of date
 # (for example when Pages is serving the wrong branch).
 on:
@@ -28,20 +33,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out the repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: repo
 
       - name: Check out the publisher
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ${{ env.PUBLISHER_REPO }}
           ref: ${{ env.PUBLISHER_REF }}
           path: publisher
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Install the publisher
         working-directory: publisher
@@ -49,6 +54,11 @@ jobs:
 
       - name: Build the site
         run: node publisher/ci/build-site.mjs --repo repo --out site
+
+      - name: Release .cpkg packages and write their index
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node repo/ci/cpkg-ci.cjs publish --repo repo --out site --problems cpkg-problems.txt
 
       - name: Push to gh-pages
         working-directory: site
@@ -74,8 +84,8 @@ jobs:
             const [owner, repo] = process.env.GITHUB_REPOSITORY.split("/");
             console.log(String(c.siteUrl || "").trim().replace(/\/+$/, "") || pagesUrl({ owner, repo }));
           ')
-          echo "Checking $SITE/.repo/"
-          FILES=".repo/pack.tgz .repo/list"
+          echo "Checking $SITE/"
+          FILES=".repo/pack.tgz .repo/list cpkg/Packages.gz"
           for attempt in $(seq 1 30); do
             ok=1
             for f in $FILES; do
@@ -86,5 +96,13 @@ jobs:
             if [ $ok = 1 ]; then echo "The live site serves $FILES from this build."; exit 0; fi
             sleep 20
           done
-          echo "::error::$SITE/.repo/ files are missing or out of date after 10 minutes. Check Settings → Pages is \"Deploy from a branch\", gh-pages, / (root), and the pages-build-deployment run under Actions."
+          echo "::error::Files at $SITE/ are missing or out of date after 10 minutes. Check Settings → Pages is \"Deploy from a branch\", gh-pages, / (root), and the pages-build-deployment run under Actions."
+          exit 1
+
+      # Last, so one bad .cpkg package doesn't keep the rest from going out.
+      - name: Report .cpkg packages that weren't published
+        if: ${{ !cancelled() }}
+        run: |
+          [ -s cpkg-problems.txt ] || exit 0
+          while IFS= read -r line; do echo "::error::$line"; done < cpkg-problems.txt
           exit 1
